@@ -13,14 +13,13 @@ app.use(express.json()); // parse incoming json from frontend into req.body so b
 //here req.body is a js object that will hold the data from api post or put requests. express.json() is used because over HTTP data doesnt arrive as javascript objects its just raw text
 // app.use(express.json()) basically says "app whenever data is in JSON format parse into JS object adn attach it to req.body"
 
-// checks the health of our express API and confirms MongoDB is connected (readyState === 1 means connected)
-app.get("/api/health", (req, res) => {
-  // GET = HTTP method for reading/fetching data; (req, res) => {} is an arrow function callback
-  res.json({
-    // converts this JS object into a JSON string, sets Content-Type: application/json, and sends it to the client
-    status: "ok", // simple flag showing the server is alive
-    dbConnected: mongoose.connection.readyState === 1, // boolean check: returns true if readyState is 1 (connected), false otherwise (no if/else needed)
-    timestamp: new Date().toISOString(), // built-in JS (runs fresh on every request because it is inside the route function)
+// checks the health of our express API (returns okay if connected, checks with mongoose from database connection creatres a time stamp every time as its in the function)
+app.get("/api/health", (req, res) => { // registerins a http get on /api/health on express app 
+  // (req, res) => {} is a route handler call back. req will hold the request details and res is for sending the response back 
+  res.json({ // converts the js object into json as the js object cant respond over http. we use json as its human readable and light weight
+    status: "ok", // hardcoded response if req gets the res back we know its ok 
+    dbConnected: mongoose.connection.readyState === 1, // boolean check: if mongo returns 1 and only 1 its okay anything else and mongodb is not connected
+    timestamp: new Date().toISOString(), // save a timestamp on request in form of 2026-12-04T12:51:58.000Z which is iso 8601 universally used and timezone safe (zulu time )
   });
 });
 
