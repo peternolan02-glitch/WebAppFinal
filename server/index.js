@@ -14,10 +14,12 @@ app.use(express.json()); // parse incoming json from frontend into req.body so b
 // app.use(express.json()) basically says "app whenever data is in JSON format parse into JS object adn attach it to req.body"
 
 // checks the health of our express API (returns okay if connected, checks with mongoose from database connection creatres a time stamp every time as its in the function)
-app.get("/api/health", (req, res) => { // registerins a http get on /api/health on express app 
-  // (req, res) => {} is a route handler call back. req will hold the request details and res is for sending the response back 
-  res.json({ // converts the js object into json as the js object cant respond over http. we use json as its human readable and light weight
-    status: "ok", // hardcoded response if req gets the res back we know its ok 
+app.get("/api/health", (req, res) => {
+  // registerins a http get on /api/health on express app
+  // (req, res) => {} is a route handler call back. req will hold the request details and res is for sending the response back
+  res.json({
+    // converts the js object into json as the js object cant respond over http. we use json as its human readable and light weight
+    status: "ok", // hardcoded response if req gets the res back we know its ok
     dbConnected: mongoose.connection.readyState === 1, // boolean check: if mongo returns 1 and only 1 its okay anything else and mongodb is not connected
     timestamp: new Date().toISOString(), // save a timestamp on request in form of 2026-12-04T12:51:58.000Z which is iso 8601 universally used and timezone safe (zulu time )
   });
@@ -25,75 +27,80 @@ app.get("/api/health", (req, res) => { // registerins a http get on /api/health 
 
 // GET all categories from MongoDB, sorted first by type (expense/income) and then alphabetically by name
 app.get("/api/categories", async (req, res) => {
-  // async arrow function: (params) => { body } is shorthand for function(params) { body }; async lets us use await for DB queries
+  //GET is for fetching data and "/api/categories", is url path, async allows this to run while we wait for mongo to respond
   try {
-    // try/catch lets us handle database errors without crashing the server
-    const categories = await Category.find().sort({ type: 1, name: 1 }); // .find() with no filter returns every document; .sort(1) sorts A-Z
-    res.json(categories); // sends the array back as JSON with a 200 OK status
+    //try and catch lets us fix errors without server crash
+    const categories = await Category.find().sort({ type: 1, name: 1 }); // local var categories returns every doc in collection as find() has empty brackets we then sort by type is sorted alphabetically and name is the same but is used to break ties
+    res.json(categories); // returns the categories (js array) as json over https; this is reparsed into javascript by response.json
   } catch (err) {
-    // runs if anything inside try fails
-    res.status(500).json({ error: err.message }); // 500 = unexpected server/database error
-  } // closes try/catch
-}); // closes GET /api/categories
+    //runs if anyting in try fails err is the object js uses
+    res.status(500).json({ error: err.message }); // sets the http stats to 500 (server error) tells the frontend the issues. the js object is sent as json and returns the err.message
+  }
+});
 
 // POST a new category (Mongoose automatically runs our schema validations before saving)
 app.post("/api/categories", async (req, res) => {
   // defines a POST route for creating a new category
   try {
-    // wrap DB write in try/catch
+    // wrap DB POST in try/catch so we can try make a new category and not crash the server
     const category = await Category.create(req.body); // takes the JSON from req.body and inserts a new Category document into MongoDB
-    res.status(201).json(category); // 201 = Created (standard HTTP status when a new record is saved)
+    res.status(201).json(category); // 201 = Created (standard HTTP status when a new record is saved) and we are returning the category(req.body info)
   } catch (err) {
     // catches validation or duplicate-key errors
-    // ValidationError = failed schema rules (e.g. missing name); 11000 = MongoDB duplicate key (e.g. same name+type already exists)
+    // ValidationError = failed schema rules (e.g. missing name); 11000 = specific MongoDB duplicate key error (if the compound index we declared in Category.js already exists)
     if (err.name === "ValidationError" || err.code === 11000) {
       // checks if the client sent bad or duplicate data
-      return res.status(400).json({ error: err.message }); // 400 = Bad Request (return stops the function here)
+      return res.status(400).json({ error: err.message }); // 400 = Bad Request (return stops the function here); failed mongoose validation
     } // closes the if block
-    res.status(500).json({ error: err.message }); // fallback 500 error for anything else
-  } // closes try/catch
-}); // closes POST /api/categories
+    res.status(500).json({ error: err.message }); // fallback 500 error for anything else; 500 is internal server error so catch all
+  }
+});
 
 // GET all transactions, using .populate() to swap the categoryId for the actual Category's name, type, and color
 app.get("/api/transactions", async (req, res) => {
   // defines a GET route for fetching all transactions
   try {
     // wrap DB read in try/catch
-    const transactions = await Transaction.find() // queries all documents in the transactions collection
-      .populate("categoryId", "name type color") // pulls only name, type, and color from the linked Category document
-      .sort({ date: -1 }); // -1 = descending, so newest transactions appear first
+    const transactions = await Transaction.find() // local var transacitons with empty find() will query all documents in the transactions collection (await so we wait here for mongo)
+      .populate("categoryId", "name type color") // this enriches the get request with the categoryId we declared in Transactions.js and also returns the name type color of all docs found in the open find(). basically returns all data connected to transaction
+      .sort({ date: -1 }); // -1 is for descending order so newest transaction first on get return
     res.json(transactions); // sends the populated transactions array back as JSON
   } catch (err) {
     // catches any DB read error
-    res.status(500).json({ error: err.message }); // sends 500 Internal Server Error
-  } // closes try/catch
-}); // closes GET /api/transactions
+    res.status(500).json({ error: err.message }); // Catch all error for errors
+  }
+});
 
 // POST a new transaction to MongoDB
 app.post("/api/transactions", async (req, res) => {
   // defines a POST route for creating a transaction
   try {
     // wrap DB write in try/catch
-    const created = await Transaction.create(req.body); // validates & saves the transaction
-    const populated = await created.populate("categoryId", "name type color"); // attaches category details so the frontend can display them right away
+    const created = await Transaction.create(req.body); // local var created creates a transaction and pushes it to req.body so it can be further pushed
+    const populated = await created.populate("categoryId", "name type color"); // this will generate a raw objectID (created.categoryId) and then populate that id with "categoryId", "name type color"
     res.status(201).json(populated); // returns 201 Created with the full populated transaction
   } catch (err) {
     // catches validation or bad-ID errors
-    // CastError happens if an invalid MongoDB ObjectId is passed for categoryId
     if (err.name === "ValidationError" || err.name === "CastError") {
-      // checks if the client sent invalid fields or a malformed ID
+      //ValidationError check for inncorrect fields decalred in transaciton.js CastError checks to seee if the Value can be converted or cast to the data tyoe in schema
       return res.status(400).json({ error: err.message }); // returns 400 Bad Request with the exact Mongoose error
     } // closes the if block
-    res.status(500).json({ error: err.message }); // fallback 500 error
-  } // closes try/catch
-}); // closes POST /api/transactions
+    res.status(500).json({ error: err.message }); // fallback 500 error catch all after we check inputs for errors anything else is internal server
+  }
+});
 
 // DELETE a transaction by its MongoDB _id (the :id in the URL is read via req.params.id)
+// When a user makes a new transaction it is assigned a ObjectID.
+// Delete request "/api/transactions/:id" will put that ObjectID (_id) into the url :id
+// Transaction.findByIdAndDelete asks mongo to delete the document connect to the url :id
+// if the id (ObjectId) was valid but no document was connected to it (null) !deleted is true and 404 (no found) is returned
+// if the doc gets deleted return (deleted:true) return the id that was deleted
+// catch 400 for bad request if above doesnt qualify
 app.delete("/api/transactions/:id", async (req, res) => {
-  // :id is a URL parameter (e.g. /api/transactions/123)
+  //the URL has the Mongo_id of the item
   try {
     // wrap DB delete in try/catch
-    const deleted = await Transaction.findByIdAndDelete(req.params.id); // finds the document by _id and deletes it in one step
+    const deleted = await Transaction.findByIdAndDelete(req.params.id); // local var deleted looks for the id in the Transaction.js
     if (!deleted) {
       // if deleted is null, no document with that ID existed
       return res.status(404).json({ error: "Transaction not found." }); // 404 = Not Found
@@ -102,23 +109,23 @@ app.delete("/api/transactions/:id", async (req, res) => {
   } catch (err) {
     // catches malformed ObjectId errors
     res.status(400).json({ error: err.message }); // e.g. invalid ID format in the URL
-  } // closes try/catch
-}); // closes DELETE /api/transactions/:id
+  }
+});
 
 // Connect to MongoDB Atlas first, and only start listening for HTTP requests once the database is ready
 async function start() {
-  // async startup function so we can await the database connection
   if (!process.env.MONGODB_URI) {
-    // checks that the connection string exists in server/.env
-    console.error("Missing MONGODB_URI in server/.env"); // logs a clear error to the terminal
-    process.exit(1); // stop the app immediately if no DB connection string is configured
-  } // closes the if block
+    //checks if the link is in the env; reads "if the uri is not in the env"
+    console.error("Missing MONGODB_URI in server/.env"); // error message it throws
+    process.exit(1); // stop the app and outputs 1
+  }
 
-  await mongoose.connect(process.env.MONGODB_URI); // opens the connection to MongoDB Atlas
-  console.log("Connected to MongoDB"); // confirms in the terminal that the DB connection succeeded
+  await mongoose.connect(process.env.MONGODB_URI); // opens the connection to MongoDB Atlas; will wait for it
+  console.log("Connected to FinPulse_MongoDB"); // confirm message on connection
 
-  app.listen(PORT, () => {
-    // tells Express to start listening for incoming HTTP requests on PORT
+  app.listen(PORT, () => { // () shorthand for function () no inputs for funciton
+    // tells node/express to claim the port in the env
+    // tells Express to start listening for incoming HTTP requests on PORT =>
     console.log(`Server running on http://localhost:${PORT}`); // logs the local URL so you know it's ready
   }); // closes app.listen
 } // closes start()
