@@ -1,5 +1,5 @@
 import mongoose from "mongoose"; //this is for data modeling given that Mongodb is schemaless  it will happily allow us to save negative numbers or typos. this will sit between express and mongodb for strucutre and saftey
-//Mongoose is allowing us to have defined required fields and min and maxs figures als enums 
+//Mongoose is allowing us to have defined required fields and min and maxs figures als enums
 
 const transactionSchema = new mongoose.Schema( //Similar to the category schema, this will define the strucutre of the transactions documents that are going to be stored on the MOngoDB database.
   {
@@ -30,7 +30,7 @@ const transactionSchema = new mongoose.Schema( //Similar to the category schema,
     date: {
       // transacion date
       type: Date, // stored as date (yyyy-mm-dd)
-      default: Date.now, //not required field so will just default to the current date date.now in js normally needs () mongoose is being told to call this fresh everytime a new doc is created 
+      default: Date.now, //not required field so will just default to the current date date.now in js normally needs () mongoose is being told to call this fresh everytime a new doc is created
     },
     categoryId: {
       //jere we cam see the category id in refrence to the category model (defined in the category.js file) We said the ID was the type of mongoose.Schema.Types.ObjectId which is a special type in mongoose that is used to store the unique identifier for documents in a collection. The ref: 'Category' part tells Mongoose that this field is a reference to the Category model, allowing us to populate this field with the actual category document when querying transactions. This is useful for establishing relationships between different collections in MongoDB.
@@ -51,6 +51,30 @@ const transactionSchema = new mongoose.Schema( //Similar to the category schema,
       maxlength: [200, "Notes cannot exceed 200 characters."], //cut length to 200 as its just notes
       default: "", //as its not required we cab set deadult to empty
     },
+
+    tags: [
+      // "[]" tells mongoose anything in the {} is a array
+      // tags are user defined so "holiday", "household","weekend" and if its not added it will be blank (not requrired)
+      {
+        type: String,
+        trim: true,
+      },
+    ],
+    splitItems: [
+      // this array is not required although if a user chooese to split items both label and amount must be filled no {label: "food"} and no amount
+      {
+        label: {
+          type: String,
+          required: [true, "Split item label is required."],
+          trim: true,
+        },
+        amount: {
+          type: Number,
+          required: [true, "Split item amount is required."],
+          min: [0.01, "Split item amount must be greater than 0."],
+        },
+      },
+    ],
   },
   { timestamps: true }, //set timestamsps to true so when we create a transaction it will automatically add the created and updated date and time (mongoose feature)
 );
