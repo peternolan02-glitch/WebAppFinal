@@ -79,4 +79,22 @@ const transactionSchema = new mongoose.Schema( //Similar to the category schema,
   { timestamps: true }, //set timestamsps to true so when we create a transaction it will automatically add the created and updated date and time (mongoose feature)
 );
 
+transactionSchema.pre("validate", function () {
+  if (this.splitItems && this.splitItems.length > 0) {
+    //checks if split items has any conents or if its empty []
+    const splitTotal = this.splitItems.reduce(
+      (sum, item) => sum + (item.amount || 0),
+      0,
+    ); // if the sum of the items matches the item amount or if the sum is 0 or empty
+    if (splitTotal > this.amount) {
+      // if splitTotal is greater than the amount field then throw error
+      this.invalidate(
+        //marks the splitItems field as invalid
+        "splitItems",
+        `Split items total (${splitTotal}) cannot exceed transaction amount (${this.amount}).`,
+      );
+    }
+  }
+});
+
 export const Transaction = mongoose.model("Transaction", transactionSchema); // ES6 export for so it can be globally accessed in project model name transaction and sche

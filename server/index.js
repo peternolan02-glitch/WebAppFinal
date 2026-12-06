@@ -123,7 +123,8 @@ async function start() {
   await mongoose.connect(process.env.MONGODB_URI); // opens the connection to MongoDB Atlas; will wait for it
   console.log("Connected to FinPulse_MongoDB"); // confirm message on connection
 
-  app.listen(PORT, () => { // () shorthand for function () no inputs for funciton
+  app.listen(PORT, () => {
+    // () shorthand for function () no inputs for funciton
     // tells node/express to claim the port in the env
     // tells Express to start listening for incoming HTTP requests on PORT =>
     console.log(`Server running on http://localhost:${PORT}`); // logs the local URL so you know it's ready
