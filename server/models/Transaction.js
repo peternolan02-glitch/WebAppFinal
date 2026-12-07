@@ -32,7 +32,7 @@ const transactionSchema = new mongoose.Schema( //Similar to the category schema,
       type: Date, // stored as date (yyyy-mm-dd)
       default: Date.now, //not required field so will just default to the current date date.now in js normally needs () mongoose is being told to call this fresh everytime a new doc is created
     },
-    categoryId: {
+    categoryId: { //This holds a copy of the category ID
       //jere we cam see the category id in refrence to the category model (defined in the category.js file) We said the ID was the type of mongoose.Schema.Types.ObjectId which is a special type in mongoose that is used to store the unique identifier for documents in a collection. The ref: 'Category' part tells Mongoose that this field is a reference to the Category model, allowing us to populate this field with the actual category document when querying transactions. This is useful for establishing relationships between different collections in MongoDB.
       type: mongoose.Schema.Types.ObjectId, // this is a special type in mongoose that we can use to storge unique IDs for documents in collection
       ref: "Category", // are refrence is to the categoty model which is defined in the category.js file at line 47 (this is the benefit and ease of using es6 modules)
@@ -89,7 +89,7 @@ transactionSchema.pre("validate", function () {
     if (splitTotal > this.amount) {
       // if splitTotal is greater than the amount field then throw error
       this.invalidate(
-        //marks the splitItems field as invalid
+        //split items is the field we are checking and the error message is the second param
         "splitItems",
         `Split items total (${splitTotal}) cannot exceed transaction amount (${this.amount}).`,
       );
