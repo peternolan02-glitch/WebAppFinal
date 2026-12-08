@@ -48,6 +48,7 @@ export default function App() { //the main component of the react app it contain
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 p-6 md:p-10">
       <div className="max-w-5xl mx-auto space-y-8">
+        {/* Top header bar with app title and API connection badge */}
         <header className="flex items-center justify-between border-b border-slate-800 pb-4">
           <div>
             <h1 className="text-2xl font-bold tracking-tight text-white">
@@ -62,20 +63,24 @@ export default function App() { //the main component of the react app it contain
           </span>
         </header>
 
+        {/* Show a loading message while waiting for the API response */}
         {loading && (
           <p className="text-slate-400">Loading financial data...</p>
         )}
 
+        {/* Show a red error box if the API request fails */}
         {error && (
           <div className="p-4 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-sm">
             Error: {error}. Make sure the Express server is running on port 5000.
           </div>
         )}
 
+        {/* Only show the dashboard once loading is done, there is no error, and summary data exists */}
         {!loading && !error && summary && (
           <>
-            {/* KPI Summary Cards */}
+            {/* Top 3 summary cards (3 columns on medium+ screens, 1 column on mobile) */}
             <section className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              {/* Card 1: Total Income */}
               <div className="p-5 rounded-xl bg-slate-900 border border-slate-800">
                 <p className="text-xs uppercase tracking-wider text-slate-400">
                   Total Income
@@ -85,6 +90,7 @@ export default function App() { //the main component of the react app it contain
                 </p>
               </div>
 
+              {/* Card 2: Total Expenses */}
               <div className="p-5 rounded-xl bg-slate-900 border border-slate-800">
                 <p className="text-xs uppercase tracking-wider text-slate-400">
                   Total Expenses
@@ -94,6 +100,7 @@ export default function App() { //the main component of the react app it contain
                 </p>
               </div>
 
+              {/* Card 3: Net Balance (income minus expenses) */}
               <div className="p-5 rounded-xl bg-slate-900 border border-slate-800">
                 <p className="text-xs uppercase tracking-wider text-slate-400">
                   Net Balance
@@ -104,8 +111,9 @@ export default function App() { //the main component of the react app it contain
               </div>
             </section>
 
-            {/* Recent Transactions List */}
+            {/* Recent Transactions list card */}
             <section className="rounded-xl bg-slate-900 border border-slate-800 overflow-hidden">
+              {/* List header showing title and total number of transactions */}
               <div className="px-5 py-4 border-b border-slate-800 flex items-center justify-between">
                 <h2 className="font-semibold text-white">
                   Recent Transactions
@@ -115,12 +123,14 @@ export default function App() { //the main component of the react app it contain
                 </span>
               </div>
 
+              {/* Loop through each transaction and render one row per item */}
               <div className="divide-y divide-slate-800">
                 {transactions.map((tx) => (
                   <div
-                    key={tx._id}
+                    key={tx._id} // React needs a unique key for each item in a list
                     className="px-5 py-3.5 flex items-center justify-between hover:bg-slate-800/40 transition"
                   >
+                    {/* Left side: transaction title, category name, payment method, and date */}
                     <div>
                       <p className="font-medium text-slate-100">{tx.title}</p>
                       <p className="text-xs text-slate-400">
@@ -130,6 +140,7 @@ export default function App() { //the main component of the react app it contain
                       </p>
                     </div>
 
+                    {/* Right side: green +€ for income, red -€ for expense */}
                     <span
                       className={`font-semibold ${
                         tx.type === "income"
