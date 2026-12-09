@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import SpendingCharts from "./components/SpendingCharts"; // Recharts donut + bar charts component
+import TransactionForm from "./components/TransactionForm"; // Form for adding new income/expense entries
+import CategoryForm from "./components/CategoryForm"; // Form for creating custom categories
 
 // Helper to format numbers as Euro currency
 const formatEuro = (amount) =>
@@ -13,38 +15,67 @@ const formatEuro = (amount) =>
 export default function App() { //the main component of the react app it contains the logic for fetching and displaying the anayltics summary and recent transactions from the express api
   const [summary, setSummary] = useState(null);
   const [transactions, setTransactions] = useState([]);
+  const [categories, setCategories] = useState([]); // Holds categories for the TransactionForm dropdown
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  // Fetch analytics summary and transactions from the Express API on mount
-  useEffect(() => {
-    async function loadDashboard() {
-      try {
-        const [summaryResponse, transactionResponse] = await Promise.all([
+  // Moved outside useEffect so forms and delete actions can call it to refresh the whole dashboard
+  async function loadDashboard() {
+    try {
+      // Fetch summary, transactions, and categories at the same time
+      const [summaryResponse, transactionResponse, categoryResponse] =
+        await Promise.all([
           fetch("/api/analytics/summary"),
           fetch("/api/transactions"),
+          fetch("/api/categories"),
         ]);
 
-        if (!summaryResponse.ok || !transactionResponse.ok) {
-          throw new Error("Failed to fetch dashboard data from server");
-        }
-
-        const [summaryData, transactionData] = await Promise.all([
-          summaryResponse.json(),
-          transactionResponse.json(),
-        ]);
-
-        setSummary(summaryData);
-        setTransactions(transactionData);
-      } catch (err) {
-        setError(err.message);
-      } finally {
-        setLoading(false);
+      if (
+        !summaryResponse.ok ||
+        !transactionResponse.ok ||
+        !categoryResponse.ok
+      ) {
+        throw new Error("Failed to fetch dashboard data from server");
       }
-    }
 
+      const [summaryData, transactionData, categoryData] = await Promise.all([
+        summaryResponse.json(),
+        transactionResponse.json(),
+        categoryResponse.json(),
+      ]);
+
+      setSummary(summaryData);
+      setTransactions(transactionData);
+      setCategories(categoryData);
+      setError(""); // Clear any previous error after a successful reload
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  // Load dashboard data once when the page first mounts
+  useEffect(() => {
     loadDashboard();
   }, []);
+
+  // Send a DELETE request for one transaction, then reload KPIs, charts, and list
+  async function handleDeleteTransaction(transactionId) {
+    try {
+      const response = await fetch(`/api/transactions/${transactionId}`, {
+        method: "DELETE",
+      });
+
+      if (!response.ok) {
+        throw new Error("Failed to delete transaction");
+      }
+
+      await loadDashboard();
+    } catch (err) {
+      setError(err.message);
+    }
+  }
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 p-6 md:p-10">
@@ -115,6 +146,15 @@ export default function App() { //the main component of the react app it contain
             {/* Interactive Recharts visualizations (passed the summary object as a prop) */}
             <SpendingCharts summary={summary} />
 
+            {/* Forms for adding new transactions and categories (onCreated refreshes the dashboard) */}
+            <div className="space-y-6">
+              <TransactionForm
+                categories={categories}
+                onCreated={loadDashboard}
+              />
+              <CategoryForm onCreated={loadDashboard} />
+            </div>
+
             {/* Recent Transactions list card */}
             <section className="rounded-xl bg-slate-900 border border-slate-800 overflow-hidden">
               {/* List header showing title and total number of transactions */}
@@ -144,17 +184,27 @@ export default function App() { //the main component of the react app it contain
                       </p>
                     </div>
 
-                    {/* Right side: green +€ for income, red -€ for expense */}
-                    <span
-                      className={`font-semibold ${
-                        tx.type === "income"
-                          ? "text-emerald-400"
-                          : "text-rose-400"
-                      }`}
-                    >
-                      {tx.type === "income" ? "+" : "-"}
-                      {formatEuro(tx.amount)}
-                    </span>
+                    {/* Right side: green +€ for income, red -€ for expense, plus delete button */}
+                    <div className="flex items-center gap-4">
+                      <span
+                        className={`font-semibold ${
+                          tx.type === "income"
+                            ? "text-emerald-400"
+                            : "text-rose-400"
+                        }`}
+                      >
+                        {tx.type === "income" ? "+" : "-"}
+                        {formatEuro(tx.amount)}
+                      </span>
+                      {/* Triggers DELETE /api/transactions/:id for this row */}
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteTransaction(tx._id)}
+                        className="text-xs px-2.5 py-1 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/20 transition"
+                      >
+                        Delete
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>
