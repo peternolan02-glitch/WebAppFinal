@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import SpendingCharts from "./components/SpendingCharts"; // Recharts donut + bar charts component
 
 // Helper to format numbers as Euro currency
 const formatEuro = (amount) =>
@@ -110,6 +111,9 @@ export default function App() { //the main component of the react app it contain
                 </p>
               </div>
             </section>
+
+            {/* Interactive Recharts visualizations (passed the summary object as a prop) */}
+            <SpendingCharts summary={summary} />
 
             {/* Recent Transactions list card */}
             <section className="rounded-xl bg-slate-900 border border-slate-800 overflow-hidden">
