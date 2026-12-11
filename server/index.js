@@ -2,8 +2,13 @@ import "dotenv/config"; //first so it loads first. This is will pull my mongodb 
 import express from "express"; //Import the express framework for node.js for server handling and routing runs on backend and handles the API requests and responses
 import cors from "cors"; //Huge helper for local developement to avoid Cross origin Resouce Sharing (CORS) issues
 import mongoose from "mongoose"; //mongoose import for data strucutre
+import path from "path"; // Built-in Node module for building cross-platform file paths
+import fs from "fs"; // Built-in Node module for checking if client/dist exists
+import { fileURLToPath } from "url"; // Needed to get __dirname when using ES6 modules
 import { Category } from "./models/Category.js"; //ES6 importer for node.js (defined in package.json)
 import { Transaction } from "./models/Transaction.js"; //same as above for transactions
+import { Budget } from "./models/Budget.js"; // Budget model for monthly category spending limits
+import { SavingsGoal } from "./models/SavingsGoal.js"; // SavingsGoal model for tracking savings targets and deposits
 
 const app = express(); // decares the api apps for express
 const PORT = process.env.PORT || 5000; //decarles the 5000 port
@@ -182,6 +187,179 @@ app.get("/api/analytics/summary", async (req, res) => {
     res.status(500).json({ error: err.message });
   }
 });
+
+// GET all budgets enriched with actual spending for each category/month
+app.get("/api/budgets", async (req, res) => {
+  try {
+    // Load all budgets and populate their linked category name and color
+    const budgets = await Budget.find()
+      .populate("categoryId", "name type color")
+      .sort({ month: -1, createdAt: -1 });
+
+    // Group expense transactions by categoryId + YYYY-MM month to calculate actual spent amounts
+    const spendingByCategoryMonth = await Transaction.aggregate([
+      { $match: { type: "expense" } },
+      {
+        $group: {
+          _id: {
+            categoryId: "$categoryId",
+            month: { $dateToString: { format: "%Y-%m", date: "$date" } },
+          },
+          spent: { $sum: "$amount" },
+        },
+      },
+    ]);
+
+    // Build a quick lookup map keyed by "categoryId_YYYY-MM"
+    const spentLookup = {};
+    for (const row of spendingByCategoryMonth) {
+      const key = `${row._id.categoryId}_${row._id.month}`;
+      spentLookup[key] = row.spent;
+    }
+
+    // Attach spent, remaining, percentUsed, and alert status to each budget
+    const enrichedBudgets = budgets.map((budget) => {
+      const categoryIdString = budget.categoryId?._id?.toString() || "";
+      const spent = spentLookup[`${categoryIdString}_${budget.month}`] || 0;
+      const remaining = budget.limitAmount - spent;
+      const percentUsed = Math.round((spent / budget.limitAmount) * 100);
+
+      let status = "on-track";
+      if (spent > budget.limitAmount) {
+        status = "exceeded";
+      } else if (percentUsed >= budget.alertThresholdPercent) {
+        status = "warning";
+      }
+
+      return {
+        ...budget.toObject(),
+        spent,
+        remaining,
+        percentUsed,
+        status,
+      };
+    });
+
+    res.json(enrichedBudgets);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// POST a new monthly budget (rejects invalid fields or duplicate category + month)
+app.post("/api/budgets", async (req, res) => {
+  try {
+    const created = await Budget.create(req.body);
+    const populated = await created.populate("categoryId", "name type color");
+    res.status(201).json(populated);
+  } catch (err) {
+    if (err.name === "ValidationError" || err.name === "CastError") {
+      return res.status(400).json({ error: err.message });
+    }
+    if (err.code === 11000) {
+      return res
+        .status(400)
+        .json({ error: "A budget already exists for that category and month." });
+    }
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// DELETE a budget by its MongoDB _id
+app.delete("/api/budgets/:id", async (req, res) => {
+  try {
+    const deleted = await Budget.findByIdAndDelete(req.params.id);
+    if (!deleted) {
+      return res.status(404).json({ error: "Budget not found." });
+    }
+    res.json({ deleted: true, id: req.params.id });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+// GET all savings goals sorted with the soonest target date first
+app.get("/api/savings-goals", async (req, res) => {
+  try {
+    const goals = await SavingsGoal.find().sort({ targetDate: 1 });
+    res.json(goals);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// POST a new savings goal
+app.post("/api/savings-goals", async (req, res) => {
+  try {
+    const created = await SavingsGoal.create(req.body);
+    res.status(201).json(created);
+  } catch (err) {
+    if (err.name === "ValidationError" || err.name === "CastError") {
+      return res.status(400).json({ error: err.message });
+    }
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// POST a contribution towards an existing savings goal (updates total and logs deposit)
+app.post("/api/savings-goals/:id/contribute", async (req, res) => {
+  try {
+    const contributionAmount = Number(req.body.amount);
+    if (!contributionAmount || contributionAmount <= 0) {
+      return res
+        .status(400)
+        .json({ error: "Contribution amount must be greater than €0." });
+    }
+
+    const goal = await SavingsGoal.findById(req.params.id);
+    if (!goal) {
+      return res.status(404).json({ error: "Savings goal not found." });
+    }
+
+    // Push into embedded contributions log and increment currentAmount
+    goal.contributions.push({
+      amount: contributionAmount,
+      note: req.body.note || "",
+    });
+    goal.currentAmount += contributionAmount;
+
+    // save() triggers the pre("validate") hook to auto-mark status as "completed" if target is reached
+    await goal.save();
+    res.json(goal);
+  } catch (err) {
+    if (err.name === "ValidationError" || err.name === "CastError") {
+      return res.status(400).json({ error: err.message });
+    }
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// DELETE a savings goal by its MongoDB _id
+app.delete("/api/savings-goals/:id", async (req, res) => {
+  try {
+    const deleted = await SavingsGoal.findByIdAndDelete(req.params.id);
+    if (!deleted) {
+      return res.status(404).json({ error: "Savings goal not found." });
+    }
+    res.json({ deleted: true, id: req.params.id });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+// Serve the built React frontend (client/dist) in production from the same Express server
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const clientDistPath = path.resolve(__dirname, "../client/dist");
+
+if (fs.existsSync(clientDistPath)) {
+  app.use(express.static(clientDistPath));
+
+  // Send index.html for any non-API route so the React SPA loads cleanly
+  app.get("*", (req, res) => {
+    res.sendFile(path.join(clientDistPath, "index.html"));
+  });
+}
 
 // Connect to MongoDB Atlas first, and only start listening for HTTP requests once the database is ready
 async function start() {

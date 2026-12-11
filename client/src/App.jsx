@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import SpendingCharts from "./components/SpendingCharts"; // Recharts donut + bar charts component
 import TransactionForm from "./components/TransactionForm"; // Form for adding new income/expense entries
 import CategoryForm from "./components/CategoryForm"; // Form for creating custom categories
+import BudgetsAndGoals from "./components/BudgetsAndGoals"; // Monthly budgets and savings goals cards
 
 // Helper to format numbers as Euro currency
 const formatEuro = (amount) =>
@@ -16,37 +17,58 @@ export default function App() { //the main component of the react app it contain
   const [summary, setSummary] = useState(null);
   const [transactions, setTransactions] = useState([]);
   const [categories, setCategories] = useState([]); // Holds categories for the TransactionForm dropdown
+  const [budgets, setBudgets] = useState([]); // Monthly budgets enriched with actual spending
+  const [savingsGoals, setSavingsGoals] = useState([]); // Savings goals and contribution totals
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
   // Moved outside useEffect so forms and delete actions can call it to refresh the whole dashboard
   async function loadDashboard() {
     try {
-      // Fetch summary, transactions, and categories at the same time
-      const [summaryResponse, transactionResponse, categoryResponse] =
-        await Promise.all([
-          fetch("/api/analytics/summary"),
-          fetch("/api/transactions"),
-          fetch("/api/categories"),
-        ]);
+      // Fetch all dashboard data from Express in parallel
+      const [
+        summaryResponse,
+        transactionResponse,
+        categoryResponse,
+        budgetResponse,
+        goalResponse,
+      ] = await Promise.all([
+        fetch("/api/analytics/summary"),
+        fetch("/api/transactions"),
+        fetch("/api/categories"),
+        fetch("/api/budgets"),
+        fetch("/api/savings-goals"),
+      ]);
 
       if (
         !summaryResponse.ok ||
         !transactionResponse.ok ||
-        !categoryResponse.ok
+        !categoryResponse.ok ||
+        !budgetResponse.ok ||
+        !goalResponse.ok
       ) {
         throw new Error("Failed to fetch dashboard data from server");
       }
 
-      const [summaryData, transactionData, categoryData] = await Promise.all([
+      const [
+        summaryData,
+        transactionData,
+        categoryData,
+        budgetData,
+        goalData,
+      ] = await Promise.all([
         summaryResponse.json(),
         transactionResponse.json(),
         categoryResponse.json(),
+        budgetResponse.json(),
+        goalResponse.json(),
       ]);
 
       setSummary(summaryData);
       setTransactions(transactionData);
       setCategories(categoryData);
+      setBudgets(budgetData);
+      setSavingsGoals(goalData);
       setError(""); // Clear any previous error after a successful reload
     } catch (err) {
       setError(err.message);
@@ -145,6 +167,14 @@ export default function App() { //the main component of the react app it contain
 
             {/* Interactive Recharts visualizations (passed the summary object as a prop) */}
             <SpendingCharts summary={summary} />
+
+            {/* Monthly budgets vs actual spending and savings goals tracker */}
+            <BudgetsAndGoals
+              budgets={budgets}
+              savingsGoals={savingsGoals}
+              categories={categories}
+              onUpdated={loadDashboard}
+            />
 
             {/* Forms for adding new transactions and categories (onCreated refreshes the dashboard) */}
             <div className="space-y-6">

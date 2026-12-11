@@ -2,6 +2,8 @@ import "dotenv/config"; // Load environment variables (MONGODB_URI) from server/
 import mongoose from "mongoose"; // Mongoose ODM for connecting to MongoDB Atlas
 import { Category } from "./models/Category.js"; // Category Mongoose model
 import { Transaction } from "./models/Transaction.js"; // Transaction Mongoose model
+import { Budget } from "./models/Budget.js"; // Budget Mongoose model
+import { SavingsGoal } from "./models/SavingsGoal.js"; // SavingsGoal Mongoose model
 
 //Throught this we use await so as all of this is over internet we need and can take a moment each process will wait for the previous one to finish before moving on.
 //this will avoid functions like inserMany running before deleteMany
@@ -30,6 +32,8 @@ async function seedDatabase() {
     // Clear existing documents first so re-running the seeder never creates duplicates
     //this will be run everytime the server is started, so we always have a clean slate for testing
     await Transaction.deleteMany({});
+    await Budget.deleteMany({});
+    await SavingsGoal.deleteMany({});
     await Category.deleteMany({});
 
     // Insert all sample categories in one batch
@@ -111,7 +115,64 @@ async function seedDatabase() {
 
     // Insert all sample transactions in one batch
     await Transaction.insertMany(sampleTransactions);
-    console.log(`Seeded ${createdCategories.length} categories and ${sampleTransactions.length} transactions.`); //log how many were seeded by pulling the length of arrays
+
+    // Sample monthly budgets for December 2026 (demonstrates on-track, warning, and exceeded states)
+    const sampleBudgets = [
+      {
+        categoryId: catMap["Groceries"],
+        month: "2026-12",
+        limitAmount: 100,
+        alertThresholdPercent: 80,
+        notes: "Weekly supermarket budget",
+      },
+      {
+        categoryId: catMap["Transport"],
+        month: "2026-12",
+        limitAmount: 30,
+        alertThresholdPercent: 80,
+        notes: "Leap card and bus fare",
+      },
+      {
+        categoryId: catMap["Entertainment"],
+        month: "2026-12",
+        limitAmount: 80,
+        alertThresholdPercent: 80,
+        notes: "Cinema, streaming, and outings",
+      },
+    ];
+
+    await Budget.insertMany(sampleBudgets);
+
+    // Sample savings goals with embedded contribution history
+    const sampleGoals = [
+      {
+        name: "Emergency Fund",
+        targetAmount: 3000,
+        currentAmount: 1850,
+        targetDate: new Date("2027-06-01"),
+        priority: "high",
+        contributions: [
+          { amount: 1000, date: new Date("2026-10-01"), note: "Initial deposit" },
+          { amount: 850, date: new Date("2026-11-15"), note: "November savings" },
+        ],
+      },
+      {
+        name: "Summer Holiday",
+        targetAmount: 1200,
+        currentAmount: 450,
+        targetDate: new Date("2027-07-15"),
+        priority: "medium",
+        contributions: [
+          { amount: 450, date: new Date("2026-12-03"), note: "Freelance bonus" },
+        ],
+      },
+    ];
+
+    await SavingsGoal.insertMany(sampleGoals);
+
+    console.log(
+      `Seeded ${createdCategories.length} categories, ${sampleTransactions.length} transactions, ${sampleBudgets.length} budgets, and ${sampleGoals.length} savings goals.`
+    ); //log how many were seeded by pulling the length of arrays
   } catch (err) {
     // Log any connection or validation error and mark exit code as failed
     console.error("Seeding failed:", err.message);
